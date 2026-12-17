@@ -1,5 +1,6 @@
 <script setup>
 // 实际GLB场景、相机、拾取、标签和生命周期；不从网格颜色反推业务数据。
+import { sha256Hex } from '../utils/sha256.js';
 import { onMounted, onBeforeUnmount, ref, watch, computed, nextTick } from 'vue';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -15,7 +16,7 @@ import Icon from '../components/Icon.vue';
 import SceneLoading from '../components/SceneLoading.vue';
 import { readSceneBytes } from './load-asset.js';
 import { measureFloatingCard } from '../utils/floating-card.js';
-import { createRoute } from './traffic.js';
+import { createRoute, toThreeHeading } from './traffic.js';
 import { createCampusLandscape } from './campus-landscape.js';
 
 const props = defineProps([
@@ -379,9 +380,7 @@ onMounted(async () => {
     if (disposed) return;
     if (bytes.byteLength < 12 || new DataView(bytes).getUint32(0, true) !== 0x46546c67)
       throw new Error('模型文件不是有效GLB');
-    const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (v) =>
-      v.toString(16).padStart(2, '0'),
-    ).join('');
+    const digest = await sha256Hex(bytes);
     if (digest !== info.assetSha256) throw new Error('模型内容与构建清单不一致');
     if (disposed) return;
     const gltf = await new GLTFLoader().parseAsync(bytes, './assets/');
@@ -412,10 +411,11 @@ onMounted(async () => {
     const cubeTarget = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType }),
       probe = new THREE.CubeCamera(0.5, 1800, cubeTarget),
       focusGeometry = props.config.production.geometryById.A1;
+    const focusDepth = focusGeometry.towerSize ? focusGeometry.towerSize[1] : focusGeometry.size[1];
     probe.position.set(
       ...toThree([
         focusGeometry.position[0],
-        focusGeometry.position[1] - focusGeometry.towerSize[1] / 2 - 8,
+        focusGeometry.position[1] - focusDepth / 2 - 8,
         38,
       ]),
     );
@@ -427,6 +427,25 @@ onMounted(async () => {
     focusRoot.visible = true;
     facadeEnvironment = pmrem.fromCubemap(cubeTarget.texture);
     cubeTarget.dispose();
+
+    // 顶视参考地面：固定先绘制并写深度，用 polygonOffset 再拉开一点深度，
+    // 避免与道路/铺装争深度；不写深度会让外圈绿色地面反过来覆盖参考图。
+    const outerGround = model.getObjectByName('environment_ground');
+    if (outerGround) outerGround.renderOrder = -2;
+    const referenceGround = model.getObjectByName('landscape_reference');
+    if (referenceGround) {
+      referenceGround.renderOrder = -1;
+      const referenceMaterials = Array.isArray(referenceGround.material)
+        ? referenceGround.material
+        : [referenceGround.material];
+      for (const material of referenceMaterials) {
+        material.depthWrite = true;
+        material.polygonOffset = true;
+        material.polygonOffsetFactor = 1;
+        material.polygonOffsetUnits = 1;
+        material.needsUpdate = true;
+      }
+    }
 
     const originalWater = model.getObjectByName('landscape_water')?.material;
     const landscape = createCampusLandscape(model, scene, props.config.production.landscape);
@@ -554,7 +573,7 @@ onMounted(async () => {
         indices.forEach((id, index) => {
           const pose = poses[id];
           trafficDummy.position.set(...toThree(pose.position));
-          trafficDummy.rotation.set(0, pose.heading, 0);
+          trafficDummy.rotation.set(0, toThreeHeading(pose.heading), 0);
           trafficDummy.updateMatrix();
           mesh.setMatrixAt(index, trafficDummy.matrix);
         });
@@ -850,6 +869,7 @@ const reload = () => window.location.reload();
         <SceneLoading
           v-if="status"
           :scene="level"
+          :micro="config.project.loadingMicro ?? '光谷 · 数字空间'"
           :phase="loadingPhase"
           :downloaded="downloadedBytes"
           :total="totalBytes"

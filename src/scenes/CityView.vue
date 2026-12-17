@@ -1,5 +1,6 @@
 <script setup>
 // 独立区域LOD场景：示意路网与建筑，不新增真实地理数据或经营统计。
+import { sha256Hex } from '../utils/sha256.js';
 import { onMounted, onBeforeUnmount, ref, watch, computed, nextTick } from 'vue';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -332,7 +333,7 @@ onMounted(async () => {
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.info.autoReset = false;
     renderer.shadowMap.autoUpdate = false;
-    renderer.domElement.setAttribute('aria-label', '区域三维概念沙盘，可旋转缩放并进入示范园区');
+    renderer.domElement.setAttribute('aria-label', props.config.project.sceneAria ?? '区域三维概念沙盘，可旋转缩放并进入示范园区');
     host.value.prepend(renderer.domElement);
     scene = new THREE.Scene();
     scene.background = new THREE.Color(rs.background);
@@ -446,9 +447,7 @@ onMounted(async () => {
     loadingPhase.value = 'scene';
     await nextTick();
     if (disposed) return;
-    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (v) =>
-      v.toString(16).padStart(2, '0'),
-    ).join('');
+    const hash = await sha256Hex(bytes);
     if (hash !== info.assetSha256) throw new Error('区域模型哈希不一致');
     if (disposed) return;
     const gltf = await new GLTFLoader().parseAsync(bytes, './assets/');
@@ -495,6 +494,22 @@ onMounted(async () => {
               );
           };
           obj.material.needsUpdate = true;
+        }
+        // 地面/道路/分区薄平面：抬升微小高度 + polygonOffset，避免多个同高程平面互抢深度导致移动时闪烁。
+        const isGroundLayer = obj.name.startsWith('regional_terrain') || obj.name.startsWith('regional_roads') || obj.name.startsWith('city_zone');
+        if (isGroundLayer && obj.geometry) {
+          obj.geometry.translate(0, 0.06, 0);
+          obj.geometry.computeVertexNormals();
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const m of mats) {
+            if (m) {
+              m.polygonOffset = true;
+              m.polygonOffsetFactor = -0.5;
+              m.polygonOffsetUnits = -0.5;
+              m.depthWrite = true;
+              m.needsUpdate = true;
+            }
+          }
         }
         obj.castShadow =
           !obj.name.startsWith('regional_terrain') &&
@@ -642,7 +657,7 @@ onMounted(async () => {
       node.type = 'button';
       node.className = 'city-label ' + (campus ? 'campus-pin' : 'neutral-pin');
       node.dataset.regionId = item.id;
-      node.setAttribute('aria-label', campus ? '从区域进入光谷示范园区' : '查看' + item.label);
+      node.setAttribute('aria-label', campus ? (props.config.project.entryPoiAria ?? '从区域进入光谷示范园区') : '查看' + item.label);
       if (campus) {
         const title = document.createElement('strong');
         title.textContent = item.label;
@@ -928,13 +943,19 @@ const reload = () => window.location.reload();
         <span class="quality-dot">{{
           selectedPoi === 'INDUSTRY-DEMO' ? '演示数据' : '示范配套'
         }}</span
-        ><span>{{ selectedPoi === 'INDUSTRY-DEMO' ? '光谷示范园区' : '设施信息待核定' }}</span>
+        ><span>{{
+          selectedPoi === 'INDUSTRY-DEMO'
+            ? config.project.industryPoiFooter ?? '光谷示范园区'
+            : '设施信息待核定'
+        }}</span>
       </footer>
     </section>
     <Transition name="scene-loading">
       <SceneLoading
         v-if="status"
         scene="city"
+        :micro="config.project.loadingMicro ?? '光谷 · 数字空间'"
+        :city-description="config.project.cityDescription ?? '正在准备区域空间，稍后为您展开光谷全景'"
         :phase="loadingPhase"
         :downloaded="downloadedBytes"
         :total="totalBytes"

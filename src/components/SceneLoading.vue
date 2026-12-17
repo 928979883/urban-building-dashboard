@@ -9,6 +9,11 @@ const props = defineProps({
   total: { type: Number, default: 0 },
   error: { type: Boolean, default: false },
   message: { type: String, required: true },
+  micro: { type: String, default: '光谷 · 数字空间' },
+  cityDescription: {
+    type: String,
+    default: '正在准备区域空间，稍后为您展开光谷全景',
+  },
 });
 defineEmits(['retry']);
 const scenes = {
@@ -28,7 +33,12 @@ const scenes = {
     description: '正在准备楼宇空间，即将呈现建筑细节',
   },
 };
-const current = computed(() => scenes[props.scene]);
+const current = computed(() => {
+  const scene = scenes[props.scene];
+  return props.scene === 'city' && props.cityDescription !== scenes.city.description
+    ? { ...scene, description: props.cityDescription }
+    : scene;
+});
 const phases = [
   { id: 'resources', label: '资源载入', message: '正在载入空间资源' },
   { id: 'scene', label: '空间构建', message: '正在构建三维空间' },
@@ -49,7 +59,7 @@ const megabytes = (value) => (value / 1000000).toFixed(1);
     :data-loaded-bytes="downloaded"
     :data-total-bytes="total"
   >
-    <div class="micro">光谷 · 数字空间</div>
+    <div class="micro">{{ micro }}</div>
     <div class="loading-content">
       <svg class="drawing" viewBox="0 0 420 270" aria-hidden="true">
         <defs>

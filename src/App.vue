@@ -68,8 +68,8 @@ const campusActive = computed(() => level.value !== 'city');
 const entryText = computed(
   () =>
     ({
-      locate: '正在进入光谷示范园区',
-      approach: '前往示范园区',
+      locate: props.config.project.entryLocateLabel ?? '正在进入光谷示范园区',
+      approach: props.config.project.entryApproachLabel ?? '前往示范园区',
       waiting: '正在准备园区视图',
       handoff: '进入园区',
       settle: '园区空间展开',
@@ -410,7 +410,8 @@ onBeforeUnmount(() => {
     </section>
     <p v-if="level === 'city'" class="city-disclaimer">{{ config.demoDesign.region.disclaimer }}</p>
     <div v-if="level === 'city'" class="city-legend">
-      <span>区域示意</span><span>示范园区</span>
+      <span>{{ config.project.legendCity ?? '区域示意' }}</span
+      ><span>{{ config.project.legendPark ?? '示范园区' }}</span>
     </div>
     <p v-if="level !== 'city'" class="gesture-hint">拖动旋转 · 滚轮缩放 · 点击楼宇选择</p>
   </main>

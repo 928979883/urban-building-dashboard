@@ -6,6 +6,12 @@ import { number, area, occupancy, vacant } from '../data/state.js';
 const props = defineProps(['config', 'level', 'mode', 'data', 'selected', 'entering']);
 const emit = defineEmits(['back', 'focus']);
 const previewUrl = import.meta.env.BASE_URL + 'assets/a1-preview.jpg';
+const brandLine = props.config.project.brandLine ?? '武汉 · 光谷';
+const levelBadge = (level) =>
+  ({
+    city: props.config.project.levelBadgeCity ?? '区域概念',
+    campus: props.config.project.levelBadgeCampus ?? '示范园区',
+  })[level] ?? props.config.project.levelBadgeCampus ?? '示范园区';
 const focusBuilding = props.config.demoDesign.focusBuilding;
 const selectedData = computed(() => props.data.byBuilding[props.selected]);
 const currentIdentity = computed(() =>
@@ -36,9 +42,9 @@ const metrics = computed(() => [
     <header class="brand-header">
       <h1>{{ config.project.title }}</h1>
       <div class="brand-line">
-        <span>武汉 · 光谷</span
+        <span>{{ brandLine }}</span
         ><span class="badge"
-          >{{ level === 'city' ? '区域概念' : '示范园区' }} ·
+          >{{ levelBadge(level) }} ·
           {{ mode === 'demo' ? '演示数据' : '暂无数据' }}</span
         >
       </div>
@@ -174,7 +180,7 @@ const metrics = computed(() => [
               :src="previewUrl"
               width="600"
               height="720"
-              alt="A1科创大厦实际模型预览"
+              :alt="focusBuilding.id + focusBuilding.name + '实际模型预览'"
             /><template v-else
               ><Icon name="building" /><b>{{ selected }}</b></template
             >
