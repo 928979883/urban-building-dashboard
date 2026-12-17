@@ -107,7 +107,7 @@ checks/               实际对照、交互、性能与重建证据
 
 前端直接在仓库根目录开发和构建，使用 Vue 3 单文件组件与 Vite 的 Vue 插件。编辑器建议安装 Vue - Official 扩展；格式化使用 `npm run format`。
 
-线上站点使用 Cloudflare Pages：已关联本仓库的 `main` 分支，推送后自动构建部署。根目录留空，构建命令为 `npm run build`，输出目录为 `dist`。仓库中的 CI 只执行验证。
+线上站点使用 Cloudflare Pages。自动部署由 `.github/workflows/deploy.yml` 驱动，推送到 `main` 后构建并发布，构建命令为 `npx vite build`，输出目录为 `dist`。工作流需要仓库 Secrets `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`。也可手动触发 workflow_dispatch。
 
 ## 验证
 
